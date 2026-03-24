@@ -1,0 +1,19 @@
+[server]
+host = "127.0.0.1"
+port = 8080
+
+[database]
+url = "postgres://chat:secret@localhost:5432/chatdb"
+max_connections = 20
+min_connections = 2
+
+[redis]
+url = "redis://localhost:6379"
+
+[auth]
+jwt_secret = "your-super-secret-key-min-32-chars"
+jwt_access_ttl_minutes = 15
+
+[observability]
+log_level = "info"
+otlp_endpoint = "http://localhost:4317"
