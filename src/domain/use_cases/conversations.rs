@@ -38,13 +38,15 @@ impl ConversationUseCase {
         system_prompt: Option<String>,
     ) -> Result<Conversation, AppError> {
         let model = model.unwrap_or_else(|| DEFAULT_MODEL.to_string());
-        self.repo
-            .create(user_id, title, model, system_prompt)
-            .await
+        self.repo.create(user_id, title, model, system_prompt).await
     }
 
     #[instrument(skip(self))]
-    pub async fn get(&self, user_id: Uuid, conversation_id: Uuid) -> Result<Conversation, AppError> {
+    pub async fn get(
+        &self,
+        user_id: Uuid,
+        conversation_id: Uuid,
+    ) -> Result<Conversation, AppError> {
         self.repo
             .get_by_id(user_id, conversation_id)
             .await?

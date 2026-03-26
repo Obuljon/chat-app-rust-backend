@@ -1,5 +1,5 @@
 use actix_web::{http::StatusCode, HttpResponse, ResponseError};
-use crate::shared::response::ApiResponse;
+use serde_json::json;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
@@ -49,7 +49,7 @@ impl ResponseError for AppError {
             Self::NotFound(_) => StatusCode::NOT_FOUND,
             Self::Unauthorized(_) => StatusCode::UNAUTHORIZED,
             Self::Conflict(_) => StatusCode::CONFLICT,
-            Self::Validation(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::Validation(_) => StatusCode::BAD_REQUEST,
             Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             Self::LlmError(_) => StatusCode::BAD_GATEWAY,
             Self::Database(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -58,13 +58,44 @@ impl ResponseError for AppError {
     }
 
     fn error_response(&self) -> HttpResponse {
-        let body = ApiResponse::<()>::error(self.error_code(), self.to_string());
-        HttpResponse::build(self.status_code()).json(body)
+        let status = self.status_code();
+        let message = match self {
+            AppError::Validation(msg) => msg.clone(),
+            _ => self.to_string(),
+        };
+
+        let body = json!({
+            "statusCode": status.as_u16(),
+            "error": status.canonical_reason().unwrap_or("Unknown Error"),
+            "message": message,
+        });
+
+        HttpResponse::build(status).json(body)
     }
 }
 
 impl From<validator::ValidationErrors> for AppError {
     fn from(err: validator::ValidationErrors) -> Self {
-        Self::Validation(err.to_string())
+        let mut messages = Vec::new();
+        let field_map = err.field_errors();
+        let mut field_errors: Vec<_> = field_map.iter().collect();
+        field_errors.sort_by_key(|(field, _)| *field);
+
+        for (field, errors) in field_errors {
+            for error in errors.iter() {
+                let message = error
+                    .message
+                    .as_deref()
+                    .map(ToOwned::to_owned)
+                    .unwrap_or_else(|| format!("{field}: {}", error.code));
+                messages.push(message);
+            }
+        }
+
+        if messages.is_empty() {
+            return Self::Validation(err.to_string());
+        }
+
+        Self::Validation(messages.join(", "))
     }
 }

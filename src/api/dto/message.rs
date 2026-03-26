@@ -57,19 +57,25 @@ mod tests {
 
     #[test]
     fn rejects_empty_content() {
-        let dto = CreateMessageDto { content: "".to_string() };
+        let dto = CreateMessageDto {
+            content: "".to_string(),
+        };
         assert!(dto.validate().is_err());
     }
 
     #[test]
     fn rejects_too_long_content() {
-        let dto = CreateMessageDto { content: "a".repeat(4001) };
+        let dto = CreateMessageDto {
+            content: "a".repeat(4001),
+        };
         assert!(dto.validate().is_err());
     }
 
     #[test]
     fn accepts_valid_content() {
-        let dto = CreateMessageDto { content: "hello".to_string() };
+        let dto = CreateMessageDto {
+            content: "hello".to_string(),
+        };
         assert!(dto.validate().is_ok());
     }
 }

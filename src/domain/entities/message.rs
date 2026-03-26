@@ -42,7 +42,12 @@ pub struct Message {
 }
 
 impl Message {
-    pub fn user(id: Uuid, conversation_id: Uuid, content: String, created_at: DateTime<Utc>) -> Self {
+    pub fn user(
+        id: Uuid,
+        conversation_id: Uuid,
+        content: String,
+        created_at: DateTime<Utc>,
+    ) -> Self {
         Self {
             id,
             conversation_id,

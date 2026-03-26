@@ -1,6 +1,6 @@
-use actix_web::{ web, HttpRequest, HttpResponse };
+use actix_web::{web, HttpRequest, HttpResponse};
 use futures::StreamExt;
-use tracing::{ field, instrument, warn };
+use tracing::{field, instrument, warn};
 use uuid::Uuid;
 
 use crate::api::middleware::auth::AuthUser;
@@ -13,13 +13,12 @@ pub async fn connect(
     req: HttpRequest,
     stream: web::Payload,
     state: web::Data<AppState>,
-    user: web::ReqData<AuthUser>
+    user: web::ReqData<AuthUser>,
 ) -> Result<HttpResponse, AppError> {
     let conv_id = conversation_id.into_inner();
     state.conversations.get(user.user_id, conv_id).await?;
 
-    let (response, mut session, mut msg_stream) = actix_ws
-        ::handle(&req, stream)
+    let (response, mut session, mut msg_stream) = actix_ws::handle(&req, stream)
         .map_err(|err| AppError::Internal(anyhow::anyhow!(err.to_string())))?;
 
     tracing::Span::current().record("conversation_id", &field::display(conv_id));

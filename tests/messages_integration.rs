@@ -12,14 +12,18 @@ use ai_chat_backend::api::routes;
 use ai_chat_backend::api::AppState;
 use ai_chat_backend::domain::entities::conversation::Conversation;
 use ai_chat_backend::domain::entities::message::Message;
+use ai_chat_backend::domain::entities::social::{
+    FriendProfile, FriendRequestList, RelationshipStatus,
+};
 use ai_chat_backend::domain::error::AppError;
 use ai_chat_backend::domain::ports::{
-    conversation_repo::ConversationRepo, message_cache::MessageCache, message_repo::MessageRepo,
-    user_repo::UserRepo,
+    conversation_repo::ConversationRepo, friend_repo::FriendRepo, message_cache::MessageCache,
+    message_repo::MessageRepo, user_repo::UserRepo,
 };
 use ai_chat_backend::domain::use_cases::auth::AuthUseCase;
 use ai_chat_backend::domain::use_cases::chat::SendMessageUseCase;
 use ai_chat_backend::domain::use_cases::conversations::ConversationUseCase;
+use ai_chat_backend::domain::use_cases::friends::FriendUseCase;
 
 struct StubConversationRepo {
     owns: bool,
@@ -70,11 +74,7 @@ impl ConversationRepo for StubConversationRepo {
         Err(AppError::Internal(anyhow::anyhow!("not implemented")))
     }
 
-    async fn delete(
-        &self,
-        _user_id: Uuid,
-        _conversation_id: Uuid,
-    ) -> Result<bool, AppError> {
+    async fn delete(&self, _user_id: Uuid, _conversation_id: Uuid) -> Result<bool, AppError> {
         Err(AppError::Internal(anyhow::anyhow!("not implemented")))
     }
 }
@@ -88,7 +88,12 @@ impl MessageRepo for StubMessageRepo {
         conversation_id: Uuid,
         content: String,
     ) -> Result<Message, AppError> {
-        Ok(Message::user(Uuid::new_v4(), conversation_id, content, Utc::now()))
+        Ok(Message::user(
+            Uuid::new_v4(),
+            conversation_id,
+            content,
+            Utc::now(),
+        ))
     }
 
     async fn list_by_conversation(
@@ -105,7 +110,11 @@ struct StubCache;
 
 #[async_trait]
 impl MessageCache for StubCache {
-    async fn push_recent(&self, _conversation_id: Uuid, _message: &Message) -> Result<(), AppError> {
+    async fn push_recent(
+        &self,
+        _conversation_id: Uuid,
+        _message: &Message,
+    ) -> Result<(), AppError> {
         Ok(())
     }
 }
@@ -145,6 +154,59 @@ impl UserRepo for StubUserRepo {
     }
 }
 
+struct StubFriendRepo;
+
+#[async_trait]
+impl FriendRepo for StubFriendRepo {
+    async fn relationship_status(
+        &self,
+        _user_id: Uuid,
+        _other_user_id: Uuid,
+    ) -> Result<RelationshipStatus, AppError> {
+        Ok(RelationshipStatus::None)
+    }
+
+    async fn create_request(
+        &self,
+        _requester_id: Uuid,
+        _recipient_id: Uuid,
+    ) -> Result<(), AppError> {
+        Ok(())
+    }
+
+    async fn accept_request(
+        &self,
+        _requester_id: Uuid,
+        _recipient_id: Uuid,
+    ) -> Result<Option<FriendProfile>, AppError> {
+        Ok(None)
+    }
+
+    async fn list_friends(
+        &self,
+        _user_id: Uuid,
+        _limit: i64,
+        _skip: i64,
+    ) -> Result<Vec<FriendProfile>, AppError> {
+        Ok(vec![])
+    }
+
+    async fn list_requests(&self, _user_id: Uuid) -> Result<FriendRequestList, AppError> {
+        Ok(FriendRequestList {
+            incoming: vec![],
+            outgoing: vec![],
+        })
+    }
+
+    async fn block_user(&self, _blocker_id: Uuid, _blocked_id: Uuid) -> Result<(), AppError> {
+        Ok(())
+    }
+
+    async fn delete_friendship(&self, _user_id: Uuid, _friend_id: Uuid) -> Result<bool, AppError> {
+        Ok(false)
+    }
+}
+
 #[derive(Serialize)]
 struct Claims {
     sub: String,
@@ -160,11 +222,14 @@ fn build_state(secret: &str, owns: bool) -> AppState {
     );
 
     let conversations = ConversationUseCase::new(conversation_repo);
-    let auth = AuthUseCase::new(Arc::new(StubUserRepo));
+    let user_repo: Arc<dyn UserRepo> = Arc::new(StubUserRepo);
+    let friends = FriendUseCase::new(user_repo.clone(), Arc::new(StubFriendRepo));
+    let auth = AuthUseCase::new(user_repo);
 
     AppState {
         send_message: use_case,
         conversations,
+        friends,
         auth,
         jwt_secret: secret.to_string(),
         jwt_access_ttl_minutes: 15,

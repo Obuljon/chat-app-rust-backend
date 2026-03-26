@@ -30,12 +30,7 @@ impl AuthUseCase {
         if self.user_repo.find_by_email(email).await?.is_some() {
             return Err(AppError::Conflict("Email already in use".to_string()));
         }
-        if self
-            .user_repo
-            .find_by_username(username)
-            .await?
-            .is_some()
-        {
+        if self.user_repo.find_by_username(username).await?.is_some() {
             return Err(AppError::Conflict("Username already in use".to_string()));
         }
 
@@ -45,9 +40,7 @@ impl AuthUseCase {
             .map_err(|err| AppError::Internal(anyhow::anyhow!(err)))?
             .to_string();
 
-        self.user_repo
-            .create(username, email, &password_hash)
-            .await
+        self.user_repo.create(username, email, &password_hash).await
     }
 
     #[instrument(skip(self, password))]

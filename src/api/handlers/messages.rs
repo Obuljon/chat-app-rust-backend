@@ -27,8 +27,8 @@ fn build_sse_response(message: Message) -> Result<HttpResponse, AppError> {
     let created = ApiResponse::ok(MessageDto::from(message));
     let done = ApiResponse::ok(StatusResponse { status: "ok" });
 
-    let created_json = serde_json::to_string(&created)
-        .map_err(|err| AppError::Internal(anyhow::anyhow!(err)))?;
+    let created_json =
+        serde_json::to_string(&created).map_err(|err| AppError::Internal(anyhow::anyhow!(err)))?;
     let done_json =
         serde_json::to_string(&done).map_err(|err| AppError::Internal(anyhow::anyhow!(err)))?;
 
@@ -62,16 +62,18 @@ pub async fn list(
 
     let messages = state
         .send_message
-        .list_messages(conversation_id.into_inner(), user.user_id, query.cursor, limit)
+        .list_messages(
+            conversation_id.into_inner(),
+            user.user_id,
+            query.cursor,
+            limit,
+        )
         .await?;
 
     let items: Vec<MessageDto> = messages.into_iter().map(MessageDto::from).collect();
     let next_cursor = items.last().map(|item| item.id);
 
-    Ok(HttpResponse::Ok().json(ApiResponse::ok(MessageListResponse {
-        items,
-        next_cursor,
-    })))
+    Ok(HttpResponse::Ok().json(ApiResponse::ok(MessageListResponse { items, next_cursor })))
 }
 
 #[instrument(skip(state, payload), fields(conversation_id = %conversation_id, user_id = %user.user_id))]

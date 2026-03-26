@@ -37,14 +37,18 @@ pub async fn list(
         .list(user.user_id, query.cursor, limit)
         .await?;
 
-    let items: Vec<ConversationDto> =
-        conversations.into_iter().map(ConversationDto::from).collect();
+    let items: Vec<ConversationDto> = conversations
+        .into_iter()
+        .map(ConversationDto::from)
+        .collect();
     let next_cursor = items.last().map(|item| item.id);
 
-    Ok(HttpResponse::Ok().json(ApiResponse::ok(ConversationListResponse {
-        items,
-        next_cursor,
-    })))
+    Ok(
+        HttpResponse::Ok().json(ApiResponse::ok(ConversationListResponse {
+            items,
+            next_cursor,
+        })),
+    )
 }
 
 #[instrument(skip(state, payload), fields(user_id = %user.user_id))]
@@ -61,9 +65,7 @@ pub async fn create(
         .create(user.user_id, dto.title, dto.model, dto.system_prompt)
         .await?;
 
-    Ok(HttpResponse::Created().json(ApiResponse::ok(ConversationDto::from(
-        conversation,
-    ))))
+    Ok(HttpResponse::Created().json(ApiResponse::ok(ConversationDto::from(conversation))))
 }
 
 #[instrument(skip(state), fields(user_id = %user.user_id, conversation_id = %conversation_id))]
@@ -77,9 +79,7 @@ pub async fn get(
         .get(user.user_id, conversation_id.into_inner())
         .await?;
 
-    Ok(HttpResponse::Ok().json(ApiResponse::ok(ConversationDto::from(
-        conversation,
-    ))))
+    Ok(HttpResponse::Ok().json(ApiResponse::ok(ConversationDto::from(conversation))))
 }
 
 #[instrument(skip(state, payload), fields(user_id = %user.user_id, conversation_id = %conversation_id))]
@@ -109,9 +109,7 @@ pub async fn update(
         )
         .await?;
 
-    Ok(HttpResponse::Ok().json(ApiResponse::ok(ConversationDto::from(
-        conversation,
-    ))))
+    Ok(HttpResponse::Ok().json(ApiResponse::ok(ConversationDto::from(conversation))))
 }
 
 #[instrument(skip(state), fields(user_id = %user.user_id, conversation_id = %conversation_id))]
@@ -125,7 +123,5 @@ pub async fn delete(
         .delete(user.user_id, conversation_id.into_inner())
         .await?;
 
-    Ok(HttpResponse::Ok().json(ApiResponse::ok(StatusResponse {
-        status: "ok",
-    })))
+    Ok(HttpResponse::Ok().json(ApiResponse::ok(StatusResponse { status: "ok" })))
 }

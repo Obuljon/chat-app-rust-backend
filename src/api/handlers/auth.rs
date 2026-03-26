@@ -77,11 +77,8 @@ pub async fn register(
         .register(&dto.username, &dto.email, &dto.password)
         .await?;
 
-    let (token, expires_in) = issue_token(
-        user.id,
-        &state.jwt_secret,
-        state.jwt_access_ttl_minutes,
-    )?;
+    let (token, expires_in) =
+        issue_token(user.id, &state.jwt_secret, state.jwt_access_ttl_minutes)?;
 
     let response = AuthResponse {
         access_token: token,
@@ -103,11 +100,8 @@ pub async fn login(
 
     let user = state.auth.authenticate(&dto.email, &dto.password).await?;
 
-    let (token, expires_in) = issue_token(
-        user.id,
-        &state.jwt_secret,
-        state.jwt_access_ttl_minutes,
-    )?;
+    let (token, expires_in) =
+        issue_token(user.id, &state.jwt_secret, state.jwt_access_ttl_minutes)?;
 
     let response = AuthResponse {
         access_token: token,
@@ -130,11 +124,8 @@ pub async fn refresh(
     let user_id = decode_user_id(&dto.refresh_token, &state.jwt_secret)?;
     let user = state.auth.fetch_active_user(user_id).await?;
 
-    let (token, expires_in) = issue_token(
-        user.id,
-        &state.jwt_secret,
-        state.jwt_access_ttl_minutes,
-    )?;
+    let (token, expires_in) =
+        issue_token(user.id, &state.jwt_secret, state.jwt_access_ttl_minutes)?;
 
     let response = AuthResponse {
         access_token: token,

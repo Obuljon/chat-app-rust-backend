@@ -260,6 +260,51 @@ CREATE TABLE refresh_tokens (
 );
 CREATE INDEX idx_rt_user_id ON refresh_tokens(user_id);
 
+-- ─── SOCIAL / FRIENDS ────────────────────────────────────────
+CREATE TABLE friend_requests (
+    id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    requester_id UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    recipient_id UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT friend_requests_unique_pair UNIQUE (requester_id, recipient_id),
+    CONSTRAINT friend_requests_not_self CHECK (requester_id <> recipient_id)
+);
+CREATE INDEX idx_friend_requests_requester_id ON friend_requests(requester_id);
+CREATE INDEX idx_friend_requests_recipient_id ON friend_requests(recipient_id);
+
+CREATE TABLE friendships (
+    id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_low_id  UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_high_id UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT friendships_unique_pair UNIQUE (user_low_id, user_high_id),
+    CONSTRAINT friendships_not_self CHECK (user_low_id <> user_high_id)
+);
+CREATE INDEX idx_friendships_user_low_id ON friendships(user_low_id);
+CREATE INDEX idx_friendships_user_high_id ON friendships(user_high_id);
+
+CREATE TABLE friend_chats (
+    id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_low_id  UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_high_id UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT friend_chats_unique_pair UNIQUE (user_low_id, user_high_id),
+    CONSTRAINT friend_chats_not_self CHECK (user_low_id <> user_high_id)
+);
+CREATE INDEX idx_friend_chats_user_low_id ON friend_chats(user_low_id);
+CREATE INDEX idx_friend_chats_user_high_id ON friend_chats(user_high_id);
+
+CREATE TABLE user_blocks (
+    id         UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    blocker_id UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    blocked_id UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT user_blocks_unique_pair UNIQUE (blocker_id, blocked_id),
+    CONSTRAINT user_blocks_not_self CHECK (blocker_id <> blocked_id)
+);
+CREATE INDEX idx_user_blocks_blocker_id ON user_blocks(blocker_id);
+CREATE INDEX idx_user_blocks_blocked_id ON user_blocks(blocked_id);
+
 -- ─── CONVERSATIONS ────────────────────────────────────────────
 CREATE TABLE conversations (
     id            UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -313,6 +358,32 @@ CREATE TRIGGER trg_users_updated_at
 CREATE TRIGGER trg_conv_updated_at
     BEFORE UPDATE ON conversations FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 ```
+
+### Social Router DB Summary
+
+Production serverga o'rnatishda friend routerlar uchun quyidagi jadvallar bo'lishi shart:
+
+- `friend_requests`
+  - `POST /api/v1/friends/requests` uchun yoziladi
+  - `POST /api/v1/friends/requests/accept` va `DELETE /api/v1/friends/{id}` da tozalanadi
+
+- `friendships`
+  - `POST /api/v1/friends/requests/accept` da yaratiladi
+  - `GET /api/v1/friends` shu jadvaldan list oladi
+  - `POST /api/v1/friends/block` va `DELETE /api/v1/friends/{id}` da o'chiriladi
+
+- `friend_chats`
+  - do'stlik qabul qilinganda pair-based social chat bog'lanishini saqlaydi
+  - `POST /api/v1/friends/block` va `DELETE /api/v1/friends/{id}` da o'chiriladi
+
+- `user_blocks`
+  - `POST /api/v1/friends/block` da yoziladi
+  - `DELETE /api/v1/friends/{id}` bo'lganda saqlanib qoladi
+
+Deploy eslatma:
+
+- Agar production DB user'ida `CREATE TABLE` huquqi bo'lmasa, yuqoridagi SQL'ni deploydan oldin manual ishga tushiring.
+- Agar backend startup paytida schema yaratishini istasangiz, servis ishlatayotgan DB user'ida DDL ruxsatlari bo'lishi kerak.
 
 ---
 
@@ -489,6 +560,14 @@ POST   /api/v1/auth/register
 POST   /api/v1/auth/login
 POST   /api/v1/auth/refresh
 POST   /api/v1/auth/logout
+
+# Friends
+POST /api/v1/friends/search
+POST /api/v1/friends/requests
+POST /api/v1/friends/requests/accept
+GET /api/v1/friends?limit=<int>&skip=<int>
+POST /api/v1/friends/block
+DELETE /api/v1/friends/{id}
 
 # Conversations
 GET    /api/v1/conversations              # cursor-based pagination
@@ -783,3 +862,43 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
 ---
 
 *Tayyorlagan: Senior Backend Engineer · Rust + PostgreSQL AI Chat Architecture*
+
+---
+
+## 12. Current Task Note — 2026-03-27
+
+Quyidagi social friend API o'zgarishlari implement qilinadi:
+
+- `POST /api/v1/friends/search`
+  - Body: `{ "email": "user@example.com" }`
+  - Maqsad: email orqali foydalanuvchini topish va relationship status qaytarish.
+
+- `POST /api/v1/friends/requests`
+  - Body: `{ "id": "<target-user-uuid>" }`
+  - Maqsad: foydalanuvchiga do'stlik taklifi yuborish.
+
+- `POST /api/v1/friends/requests/accept`
+  - Body: `{ "id": "<requester-user-uuid>" }`
+  - Maqsad: kiruvchi do'stlik so'rovini qabul qilish.
+  - DB: `friendships` jadvaliga 2 ta friend id saqlanadi.
+
+- `GET /api/v1/friends?limit=<int>&skip=<int>`
+  - Maqsad: do'stlar ro'yxatini pagination bilan qaytarish.
+  - `limit` va `skip` query orqali olinadi.
+
+- `POST /api/v1/friends/block`
+  - Body: `{ "id": "<blocked-user-uuid>" }`
+  - Maqsad: foydalanuvchini block qilish.
+  - DB: `user_blocks` jadvalida kim kimni block qilgani saqlanadi.
+
+- `DELETE /api/v1/friends/{id}`
+  - Maqsad: do'stlar orasidagi bog'lanishni olib tashlash.
+  - DB cleanup:
+    - `friend_requests` yozuvlari o'chiriladi
+    - `friendships` yozuvi o'chiriladi
+    - `user_blocks` yozuvlari saqlanib qoladi
+
+Texnik eslatma:
+
+- Loyiha ichida `friendships` va `user_blocks` jadvallari allaqachon mavjud bo'lsa, ular qayta ishlatiladi.
+- Hozirgi `conversations` modeli foydalanuvchi-AI chat oqimi sifatida yozilgan. Shuning uchun ushbu task doirasida `DELETE` amali relationship bilan bog'liq social jadvallarni tozalashga fokuslanadi; pair-based friend chat uchun alohida bog'lovchi schema keyinroq kerak bo'lishi mumkin.

@@ -3,6 +3,11 @@
 **Base URL**
 - Default: `http://localhost:8080`
 
+**CORS**
+- Development defaults allow: `http://localhost:3000`, `http://127.0.0.1:3000`, `http://localhost:5173`, `http://127.0.0.1:5173`
+- Override with: `CORS_ALLOWED_ORIGINS=http://localhost:3000,https://your-frontend.example.com`
+- To allow all origins temporarily: `CORS_ALLOWED_ORIGINS=*`
+
 **Common Headers**
 - `Content-Type: application/json` for JSON requests
 - `Authorization: Bearer <JWT>` required for all protected routes
@@ -108,6 +113,49 @@
 }
 ```
 - Response: `text/event-stream` (SSE) with `message.created` and `done`
+
+**Friends (JWT Required)**
+
+**GET /api/v1/friends**
+- Query: `limit` (int, optional, default 20, max 100), `skip` (int, optional, default 0)
+
+**DELETE /api/v1/friends/{id}**
+- Body: none
+
+**POST /api/v1/friends/search**
+- Body (JSON):
+```json
+{
+  "email": "user@example.com"
+}
+```
+
+**GET /api/v1/friends/requests**
+- Body: none
+
+**POST /api/v1/friends/requests**
+- Body (JSON):
+```json
+{
+  "id": "uuid"
+}
+```
+
+**POST /api/v1/friends/requests/accept**
+- Body (JSON):
+```json
+{
+  "id": "uuid"
+}
+```
+
+**POST /api/v1/friends/block**
+- Body (JSON):
+```json
+{
+  "id": "uuid"
+}
+```
 
 **WebSocket (JWT Required)**
 

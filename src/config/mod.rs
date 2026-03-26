@@ -1,3 +1,5 @@
+pub mod json_config;
+
 use serde::Deserialize;
 
 #[derive(Clone, Deserialize)]
@@ -13,6 +15,8 @@ pub struct Settings {
 pub struct ServerSettings {
     pub host: String,
     pub port: u16,
+    #[serde(default = "default_allowed_origins")]
+    pub allowed_origins: Vec<String>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -49,7 +53,10 @@ impl Settings {
             .add_source(config::File::with_name(&format!("config/{env}")).required(false))
             .set_default("server.host", "127.0.0.1")?
             .set_default("server.port", 8080)?
-            .set_default("database.url", "postgres://chat:secret@localhost:5432/chatdb")?
+            .set_default(
+                "database.url",
+                "postgres://chat:secret@localhost:5432/chatdb",
+            )?
             .set_default("database.max_connections", 20)?
             .set_default("database.min_connections", 2)?
             .set_default("redis.url", "redis://localhost:6379")?
@@ -68,10 +75,12 @@ impl Settings {
             builder = builder.set_override("database.url", val)?;
         }
         if let Ok(val) = std::env::var("DATABASE_MAX_CONNECTIONS") {
-            builder = builder.set_override("database.max_connections", val.parse::<u32>().unwrap_or(20))?;
+            builder = builder
+                .set_override("database.max_connections", val.parse::<u32>().unwrap_or(20))?;
         }
         if let Ok(val) = std::env::var("DATABASE_MIN_CONNECTIONS") {
-            builder = builder.set_override("database.min_connections", val.parse::<u32>().unwrap_or(2))?;
+            builder = builder
+                .set_override("database.min_connections", val.parse::<u32>().unwrap_or(2))?;
         }
         if let Ok(val) = std::env::var("REDIS_URL") {
             builder = builder.set_override("redis.url", val)?;
@@ -80,13 +89,40 @@ impl Settings {
             builder = builder.set_override("auth.jwt_secret", val)?;
         }
         if let Ok(val) = std::env::var("JWT_ACCESS_TTL_MINUTES") {
-            builder = builder.set_override("auth.jwt_access_ttl_minutes", val.parse::<i64>().unwrap_or(15))?;
+            builder = builder.set_override(
+                "auth.jwt_access_ttl_minutes",
+                val.parse::<i64>().unwrap_or(15),
+            )?;
         }
         if let Ok(val) = std::env::var("OTEL_EXPORTER_OTLP_ENDPOINT") {
             builder = builder.set_override("observability.otlp_endpoint", val)?;
         }
 
         let config = builder.build()?;
-        config.try_deserialize()
+        let mut settings: Settings = config.try_deserialize()?;
+
+        if let Ok(val) = std::env::var("CORS_ALLOWED_ORIGINS") {
+            settings.server.allowed_origins = parse_allowed_origins(&val);
+        }
+
+        Ok(settings)
     }
+}
+
+fn default_allowed_origins() -> Vec<String> {
+    vec![
+        "http://localhost:3000".to_string(),
+        "http://127.0.0.1:3000".to_string(),
+        "http://localhost:5173".to_string(),
+        "http://127.0.0.1:5173".to_string(),
+    ]
+}
+
+fn parse_allowed_origins(value: &str) -> Vec<String> {
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|origin| !origin.is_empty())
+        .map(ToOwned::to_owned)
+        .collect()
 }
